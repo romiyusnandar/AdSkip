@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -346,58 +349,149 @@ fun IosAlertDialog(
 }
 
 @Composable
-fun IosTabBar(
+fun IosGlassTabBar(
     items: List<IosTabItem>,
     selectedIndex: Int,
     onItemClick: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val iosColors = IosTheme.colors
+    val glassShape = CircleShape
 
-    Column(
+    val glassFill = if (iosColors.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xD42C2C2E),
+                Color(0xBD1C1C1E)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xD9FFFFFF),
+                Color(0xC2F2F2F7)
+            )
+        )
+    }
+
+    val specularBorder = if (iosColors.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.14f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.92f),
+                Color.White.copy(alpha = 0.40f),
+                Color.Black.copy(alpha = 0.08f)
+            )
+        )
+    }
+
+    val activePillFill = if (iosColors.isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        Color.White.copy(alpha = 0.80f)
+    }
+
+    val activePillBorder = if (iosColors.isDark) {
+        Color.White.copy(alpha = 0.18f)
+    } else {
+        Color.White.copy(alpha = 0.95f)
+    }
+
+    val shadowColor = if (iosColors.isDark) {
+        Color.Black.copy(alpha = 0.55f)
+    } else {
+        Color.Black.copy(alpha = 0.14f)
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(iosColors.tabBarBackground)
+            .padding(horizontal = 28.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = iosColors.separator.copy(alpha = 0.5f)
-        )
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+                .height(64.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = glassShape,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor,
+                    clip = false
+                )
+                .clip(glassShape)
+                .background(glassFill)
+                .border(
+                    border = BorderStroke(1.dp, specularBorder),
+                    shape = glassShape
+                )
+                .padding(5.dp)
         ) {
-            items.forEachIndexed { index, item ->
-                val isSelected = index == selectedIndex
-                val contentColor = if (isSelected) iosColors.blue else iosColors.labelSecondary
-                val interactionSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { index, item ->
+                    val isSelected = index == selectedIndex
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) iosColors.blue else iosColors.labelSecondary,
+                        label = "iosGlassTabColor"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null
-                        ) { onItemClick(index) }
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label,
-                        tint = contentColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentColor,
-                        maxLines = 1
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(glassShape)
+                            .then(
+                                if (isSelected) {
+                                    Modifier
+                                        .background(activePillFill)
+                                        .border(
+                                            width = 0.75.dp,
+                                            color = activePillBorder,
+                                            shape = glassShape
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { onItemClick(index) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }

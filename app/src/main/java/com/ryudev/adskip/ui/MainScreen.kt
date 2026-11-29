@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,12 +73,12 @@ import com.ryudev.adskip.SkipWeekSummary
 import com.ryudev.adskip.UpdateManager
 import com.ryudev.adskip.isAccessibilityServiceEnabled
 import com.ryudev.adskip.ui.components.IosAlertDialog
+import com.ryudev.adskip.ui.components.IosGlassTabBar
 import com.ryudev.adskip.ui.components.IosGroupedSection
 import com.ryudev.adskip.ui.components.IosIconBadge
 import com.ryudev.adskip.ui.components.IosInsetDivider
 import com.ryudev.adskip.ui.components.IosSegmentedControl
 import com.ryudev.adskip.ui.components.IosSwitch
-import com.ryudev.adskip.ui.components.IosTabBar
 import com.ryudev.adskip.ui.components.IosTabItem
 import com.ryudev.adskip.ui.theme.AdSkipTheme
 import com.ryudev.adskip.ui.theme.IosTheme
@@ -140,26 +139,14 @@ fun MainScreen(
         )
     )
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = iosColors.groupedBackground,
-        bottomBar = {
-            IosTabBar(
-                items = tabItems,
-                selectedIndex = 0,
-                onItemClick = { index ->
-                    if (index == 1) {
-                        openYouTube(context)
-                    }
-                },
-                modifier = Modifier.navigationBarsPadding()
-            )
-        }
-    ) { innerPadding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(iosColors.groupedBackground)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -352,8 +339,21 @@ fun MainScreen(
                 onTabSelected = { selectedStatsTab = it }
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(104.dp))
         }
+
+        IosGlassTabBar(
+            items = tabItems,
+            selectedIndex = 0,
+            onItemClick = { index ->
+                if (index == 1) {
+                    openYouTube(context)
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+        )
     }
 
     if (pendingUpdateDialog != null) {
