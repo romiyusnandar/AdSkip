@@ -30,6 +30,7 @@
     <string name="update_action">Perbarui</string>
     <string name="later_action">Nanti</string>
     <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_stats">Statistik</string>
     <string name="nav_youtube">YouTube</string>
     <string name="notification_channel_name">Layanan AdSkip</string>
     <string name="notification_title_active">Layanan AdSkip Aktif</string>
@@ -50,6 +51,10 @@
     <string name="controls_section">KONTROL</string>
     <string name="quick_actions_section">AKSI CEPAT</string>
     <string name="skip_stats_recent_activity">Aktivitas Terbaru</string>
+    <string name="skip_stats_daily">Harian</string>
+    <string name="skip_stats_view_all">Lihat Semua</string>
+    <string name="skip_stats_last_7_days">7 Hari Terakhir</string>
+    <string name="skip_stats_subtitle">Pantau iklan yang dilewati secara harian dan mingguan.</string>
     <string name="status_active_badge">Aktif</string>
     <string name="status_off_badge">Mati</string>
 

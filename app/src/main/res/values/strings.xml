@@ -30,6 +30,7 @@
     <string name="update_action">Update</string>
     <string name="later_action">Later</string>
     <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_stats">Stats</string>
     <string name="nav_youtube">YouTube</string>
     <string name="notification_channel_name">AdSkip Service</string>
     <string name="notification_title_active">AdSkip Service Active</string>
@@ -50,6 +51,10 @@
     <string name="controls_section">CONTROLS</string>
     <string name="quick_actions_section">QUICK ACTIONS</string>
     <string name="skip_stats_recent_activity">Recent Activity</string>
+    <string name="skip_stats_daily">Daily</string>
+    <string name="skip_stats_view_all">See All</string>
+    <string name="skip_stats_last_7_days">Last 7 Days</string>
+    <string name="skip_stats_subtitle">Track your daily and weekly skipped ads.</string>
     <string name="status_active_badge">Active</string>
     <string name="status_off_badge">Off</string>
 

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,11 +27,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -68,6 +69,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ryudev.adskip.AutoSkipService
 import com.ryudev.adskip.R
 import com.ryudev.adskip.SkipDaySummary
+import com.ryudev.adskip.SkipStatsSnapshot
 import com.ryudev.adskip.SkipStatsStore
 import com.ryudev.adskip.SkipWeekSummary
 import com.ryudev.adskip.UpdateManager
@@ -107,7 +109,8 @@ fun MainScreen(
         mutableStateOf(isAccessibilityServiceEnabled(context, AutoSkipService::class.java))
     }
     var resumeTick by remember { mutableIntStateOf(0) }
-    var selectedStatsTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedNavTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedStatsSubTab by rememberSaveable { mutableIntStateOf(0) }
 
     val statsSnapshot = remember(statsVersion, resumeTick) {
         SkipStatsStore.getSnapshot(context)
@@ -134,6 +137,10 @@ fun MainScreen(
             icon = Icons.Default.Home
         ),
         IosTabItem(
+            label = stringResource(R.string.nav_stats),
+            icon = Icons.Default.DateRange
+        ),
+        IosTabItem(
             label = stringResource(R.string.nav_youtube),
             icon = Icons.Default.PlayArrow
         )
@@ -144,210 +151,46 @@ fun MainScreen(
             .fillMaxSize()
             .background(iosColors.groupedBackground)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            // iOS Large Title Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = iosColors.labelPrimary
-                )
-
-                Surface(
-                    shape = CircleShape,
-                    color = iosColors.tertiaryFill
-                ) {
-                    Text(
-                        text = "v$appVersion",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = iosColors.labelSecondary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = stringResource(R.string.hero_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = iosColors.labelSecondary
-            )
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // System Status Section
-            IosGroupedSection(
-                header = stringResource(R.string.status_system)
-            ) {
-                AccessibilityStatusRow(
-                    isEnabled = isAccessibilityEnabled,
-                    onClick = { openAccessibilitySettings(context) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Controls Section
-            val isServiceSwitchChecked = isAccessibilityEnabled && isFeatureActive
-            val controlsFooter = if (isAccessibilityEnabled) {
-                stringResource(R.string.accessibility_restart_warning)
-            } else {
-                stringResource(R.string.accessibility_enable_hint)
-            }
-
-            IosGroupedSection(
-                header = stringResource(R.string.controls_section),
-                footer = controlsFooter
-            ) {
-                IosSettingSwitchRow(
-                    title = stringResource(R.string.run_service),
-                    subtitle = when {
-                        !isAccessibilityEnabled -> stringResource(R.string.accessibility_enable_hint)
-                        isServiceSwitchChecked -> stringResource(R.string.service_state_running)
-                        else -> stringResource(R.string.service_state_standby)
-                    },
-                    checked = isServiceSwitchChecked,
-                    enabled = isAccessibilityEnabled,
-                    icon = Icons.Default.Settings,
-                    badgeColor = iosColors.blue,
-                    onCheckedChange = { AutoSkipService.setFeatureEnabled(context, it) }
-                )
-
-                IosInsetDivider()
-
-                IosSettingSwitchRow(
-                    title = stringResource(R.string.auto_update_title),
-                    subtitle = if (isAutoUpdateEnabled) {
-                        stringResource(updateStatusToTextRes(updateStatus))
-                    } else {
-                        stringResource(R.string.auto_update_status_disabled)
-                    },
-                    checked = isAutoUpdateEnabled,
-                    enabled = true,
-                    icon = Icons.Default.Refresh,
-                    badgeColor = iosColors.indigo,
-                    onCheckedChange = { enabled ->
+        Crossfade(
+            targetState = selectedNavTab,
+            label = "mainTabCrossfade"
+        ) { currentTab ->
+            when (currentTab) {
+                0 -> DashboardTabContent(
+                    appVersion = appVersion,
+                    isAccessibilityEnabled = isAccessibilityEnabled,
+                    isFeatureActive = isFeatureActive,
+                    isAutoUpdateEnabled = isAutoUpdateEnabled,
+                    updateStatus = updateStatus,
+                    availableUpdate = availableUpdate,
+                    todaySummary = statsSnapshot.todaySummary,
+                    onOpenAccessibility = { openAccessibilitySettings(context) },
+                    onServiceToggled = { AutoSkipService.setFeatureEnabled(context, it) },
+                    onAutoUpdateToggled = { enabled ->
                         isAutoUpdateEnabled = enabled
                         onAutoUpdateToggled(enabled)
-                    }
+                    },
+                    onShowUpdateDialog = onShowUpdateDialog,
+                    onOpenYouTube = { openYouTube(context) },
+                    onOpenStatsTab = { selectedNavTab = 1 }
+                )
+
+                else -> StatsTabContent(
+                    snapshot = statsSnapshot,
+                    selectedSubTab = selectedStatsSubTab,
+                    onSubTabSelected = { selectedStatsSubTab = it }
                 )
             }
-
-            // Manual Update Banner (only when Auto Update is off & update is found)
-            AnimatedVisibility(
-                visible = !isAutoUpdateEnabled && availableUpdate != null,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                if (availableUpdate != null) {
-                    Column {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        IosGroupedSection {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IosIconBadge(
-                                    icon = Icons.Default.Refresh,
-                                    backgroundColor = iosColors.blue
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = stringResource(
-                                        R.string.manual_update_available_title,
-                                        availableUpdate.newVersion
-                                    ),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = iosColors.labelPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Surface(
-                                    shape = CircleShape,
-                                    color = iosColors.blue,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable(onClick = onShowUpdateDialog)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.update_action),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Quick Actions Section
-            IosGroupedSection(
-                header = stringResource(R.string.quick_actions_section)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { openYouTube(context) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IosIconBadge(
-                        icon = Icons.Default.PlayArrow,
-                        backgroundColor = iosColors.red
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.open_youtube),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = iosColors.labelPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = iosColors.labelTertiary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Skip Statistics Section
-            SkipStatsIosSection(
-                todaySummary = statsSnapshot.todaySummary,
-                weeklySummaries = statsSnapshot.weeklySummaries,
-                selectedTab = selectedStatsTab,
-                onTabSelected = { selectedStatsTab = it }
-            )
-
-            Spacer(modifier = Modifier.height(104.dp))
         }
 
         IosGlassTabBar(
             items = tabItems,
-            selectedIndex = 0,
+            selectedIndex = selectedNavTab,
             onItemClick = { index ->
-                if (index == 1) {
+                if (index == 2) {
                     openYouTube(context)
+                } else {
+                    selectedNavTab = index
                 }
             },
             modifier = Modifier
@@ -368,6 +211,367 @@ fun MainScreen(
             onConfirm = onConfirmUpdate,
             onDismiss = onDismissUpdateDialog
         )
+    }
+}
+
+@Composable
+private fun DashboardTabContent(
+    appVersion: String,
+    isAccessibilityEnabled: Boolean,
+    isFeatureActive: Boolean,
+    isAutoUpdateEnabled: Boolean,
+    updateStatus: String,
+    availableUpdate: UpdateManager.UpdateInfo?,
+    todaySummary: SkipDaySummary,
+    onOpenAccessibility: () -> Unit,
+    onServiceToggled: (Boolean) -> Unit,
+    onAutoUpdateToggled: (Boolean) -> Unit,
+    onShowUpdateDialog: () -> Unit,
+    onOpenYouTube: () -> Unit,
+    onOpenStatsTab: () -> Unit
+) {
+    val iosColors = IosTheme.colors
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        // iOS Large Title Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall,
+                color = iosColors.labelPrimary
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = iosColors.tertiaryFill
+            ) {
+                Text(
+                    text = "v$appVersion",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = iosColors.labelSecondary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = stringResource(R.string.hero_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = iosColors.labelSecondary
+        )
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        // System Status Section
+        IosGroupedSection(
+            header = stringResource(R.string.status_system)
+        ) {
+            AccessibilityStatusRow(
+                isEnabled = isAccessibilityEnabled,
+                onClick = onOpenAccessibility
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Today Skip Summary (Focused on Today on Home screen)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.skip_stats_today).uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = iosColors.labelSecondary
+            )
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenStatsTab)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.skip_stats_view_all),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = iosColors.blue
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = iosColors.blue,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        TodayStatsCard(todaySummary = todaySummary)
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Controls Section
+        val isServiceSwitchChecked = isAccessibilityEnabled && isFeatureActive
+        val controlsFooter = if (isAccessibilityEnabled) {
+            stringResource(R.string.accessibility_restart_warning)
+        } else {
+            stringResource(R.string.accessibility_enable_hint)
+        }
+
+        IosGroupedSection(
+            header = stringResource(R.string.controls_section),
+            footer = controlsFooter
+        ) {
+            IosSettingSwitchRow(
+                title = stringResource(R.string.run_service),
+                subtitle = when {
+                    !isAccessibilityEnabled -> stringResource(R.string.accessibility_enable_hint)
+                    isServiceSwitchChecked -> stringResource(R.string.service_state_running)
+                    else -> stringResource(R.string.service_state_standby)
+                },
+                checked = isServiceSwitchChecked,
+                enabled = isAccessibilityEnabled,
+                icon = Icons.Default.Settings,
+                badgeColor = iosColors.blue,
+                onCheckedChange = onServiceToggled
+            )
+
+            IosInsetDivider()
+
+            IosSettingSwitchRow(
+                title = stringResource(R.string.auto_update_title),
+                subtitle = if (isAutoUpdateEnabled) {
+                    stringResource(updateStatusToTextRes(updateStatus))
+                } else {
+                    stringResource(R.string.auto_update_status_disabled)
+                },
+                checked = isAutoUpdateEnabled,
+                enabled = true,
+                icon = Icons.Default.Refresh,
+                badgeColor = iosColors.indigo,
+                onCheckedChange = onAutoUpdateToggled
+            )
+        }
+
+        // Manual Update Banner (only when Auto Update is off & update is found)
+        AnimatedVisibility(
+            visible = !isAutoUpdateEnabled && availableUpdate != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            if (availableUpdate != null) {
+                Column {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    IosGroupedSection {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IosIconBadge(
+                                icon = Icons.Default.Refresh,
+                                backgroundColor = iosColors.blue
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.manual_update_available_title,
+                                    availableUpdate.newVersion
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = iosColors.labelPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = iosColors.blue,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onShowUpdateDialog)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.update_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Quick Actions Section
+        IosGroupedSection(
+            header = stringResource(R.string.quick_actions_section)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenYouTube)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IosIconBadge(
+                    icon = Icons.Default.PlayArrow,
+                    backgroundColor = iosColors.red
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.open_youtube),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = iosColors.labelPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = iosColors.labelTertiary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(104.dp))
+    }
+}
+
+@Composable
+private fun StatsTabContent(
+    snapshot: SkipStatsSnapshot,
+    selectedSubTab: Int,
+    onSubTabSelected: (Int) -> Unit
+) {
+    val iosColors = IosTheme.colors
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        // iOS Large Title Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.nav_stats),
+                style = MaterialTheme.typography.displaySmall,
+                color = iosColors.labelPrimary
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = iosColors.blue.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.skip_stats_week_total,
+                        snapshot.totalAllTimeInRetention
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = iosColors.blue,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = stringResource(R.string.skip_stats_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = iosColors.labelSecondary
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        IosSegmentedControl(
+            options = listOf(
+                stringResource(R.string.skip_stats_daily),
+                stringResource(R.string.skip_stats_weekly_history)
+            ),
+            selectedIndex = selectedSubTab,
+            onOptionSelected = onSubTabSelected
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (selectedSubTab == 0) {
+            DailyStatsSection(
+                todaySummary = snapshot.todaySummary,
+                weeklySummaries = snapshot.weeklySummaries
+            )
+        } else {
+            WeeklyStatsList(weeklySummaries = snapshot.weeklySummaries)
+        }
+
+        Spacer(modifier = Modifier.height(104.dp))
+    }
+}
+
+@Composable
+private fun DailyStatsSection(
+    todaySummary: SkipDaySummary,
+    weeklySummaries: List<SkipWeekSummary>
+) {
+    val recentDays = remember(weeklySummaries, todaySummary) {
+        weeklySummaries
+            .flatMap { it.days }
+            .filter { it.dayStartMillis <= todaySummary.dayStartMillis }
+            .sortedByDescending { it.dayStartMillis }
+            .take(7)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        TodayStatsCard(todaySummary = todaySummary)
+
+        if (recentDays.isNotEmpty()) {
+            val maxDaySkips = recentDays.maxOfOrNull { it.skipCount }?.coerceAtLeast(1) ?: 1
+
+            IosGroupedSection(
+                header = stringResource(R.string.skip_stats_last_7_days)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    recentDays.forEachIndexed { idx, daySummary ->
+                        DayProgressRow(
+                            daySummary = daySummary,
+                            maxDaySkips = maxDaySkips,
+                            showNote = idx < recentDays.lastIndex && daySummary.notes.isNotEmpty()
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -490,42 +694,6 @@ private fun IosSettingSwitchRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange
         )
-    }
-}
-
-@Composable
-private fun SkipStatsIosSection(
-    todaySummary: SkipDaySummary,
-    weeklySummaries: List<SkipWeekSummary>,
-    selectedTab: Int,
-    onTabSelected: (Int) -> Unit
-) {
-    val iosColors = IosTheme.colors
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.skip_stats_title).uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = iosColors.labelSecondary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-        )
-
-        IosSegmentedControl(
-            options = listOf(
-                stringResource(R.string.skip_stats_today),
-                stringResource(R.string.skip_stats_weekly_history)
-            ),
-            selectedIndex = selectedTab,
-            onOptionSelected = onTabSelected
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (selectedTab == 0) {
-            TodayStatsCard(todaySummary = todaySummary)
-        } else {
-            WeeklyStatsList(weeklySummaries = weeklySummaries)
-        }
     }
 }
 
@@ -675,72 +843,86 @@ private fun WeeklyStatsList(weeklySummaries: List<SkipWeekSummary>) {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     weekSummary.days.forEachIndexed { idx, daySummary ->
-                        val fraction = if (daySummary.skipCount == 0) {
-                            0f
-                        } else {
-                            (daySummary.skipCount.toFloat() / maxDaySkips.toFloat()).coerceIn(0.08f, 1f)
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = daySummary.dayLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = iosColors.labelSecondary,
-                                modifier = Modifier.width(88.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(iosColors.tertiaryFill)
-                            ) {
-                                if (fraction > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(fraction)
-                                            .height(7.dp)
-                                            .clip(CircleShape)
-                                            .background(iosColors.blue)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(10.dp))
-
-                            Text(
-                                text = daySummary.skipCount.toString(),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                fontWeight = if (daySummary.skipCount > 0) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (daySummary.skipCount > 0) iosColors.labelPrimary else iosColors.labelTertiary,
-                                modifier = Modifier.width(28.dp)
-                            )
-                        }
-
-                        if (idx < weekSummary.days.lastIndex && daySummary.notes.isNotEmpty()) {
-                            Text(
-                                text = daySummary.notes.first(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = iosColors.labelTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 88.dp, bottom = 2.dp)
-                            )
-                        }
+                        DayProgressRow(
+                            daySummary = daySummary,
+                            maxDaySkips = maxDaySkips,
+                            showNote = idx < weekSummary.days.lastIndex && daySummary.notes.isNotEmpty()
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DayProgressRow(
+    daySummary: SkipDaySummary,
+    maxDaySkips: Int,
+    showNote: Boolean
+) {
+    val iosColors = IosTheme.colors
+    val fraction = if (daySummary.skipCount == 0) {
+        0f
+    } else {
+        (daySummary.skipCount.toFloat() / maxDaySkips.toFloat()).coerceIn(0.08f, 1f)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = daySummary.dayLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = iosColors.labelSecondary,
+            modifier = Modifier.width(88.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(7.dp)
+                .clip(CircleShape)
+                .background(iosColors.tertiaryFill)
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(7.dp)
+                        .clip(CircleShape)
+                        .background(iosColors.blue)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Text(
+            text = daySummary.skipCount.toString(),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = if (daySummary.skipCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (daySummary.skipCount > 0) iosColors.labelPrimary else iosColors.labelTertiary,
+            modifier = Modifier.width(28.dp)
+        )
+    }
+
+    if (showNote) {
+        Text(
+            text = daySummary.notes.first(),
+            style = MaterialTheme.typography.labelSmall,
+            color = iosColors.labelTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 88.dp, bottom = 2.dp)
+        )
     }
 }
 
