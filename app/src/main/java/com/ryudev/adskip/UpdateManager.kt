@@ -45,54 +45,21 @@ class UpdateManager(private val context: Context) {
         setUpdateStatus(context, STATUS_CHECKING)
         thread(name = "AdSkip-UpdateCheck") {
             try {
-                val request = Request.Builder()
-                    .url(GITHUB_API_URL)
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "AdSkip-Android")
-                    .build()
+                val latestRelease = fetchLatestReleaseFromApi()
+                    ?: fetchLatestReleaseFromWeb()
 
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        setUpdateStatus(context, STATUS_ERROR)
-                        onError("Failed to fetch update information (HTTP ${response.code})")
-                        return@thread
-                    }
+                if (latestRelease == null) {
+                    setUpdateStatus(context, STATUS_ERROR)
+                    onError("Failed to fetch latest release information")
+                    return@thread
+                }
 
-                    val body = response.body.string()
-                    if (body.isBlank()) {
-                        setUpdateStatus(context, STATUS_ERROR)
-                        onError("Failed to read update information")
-                        return@thread
-                    }
-
-                    val json = JSONObject(body)
-                    val latestVersion = json.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
-                    if (latestVersion.isEmpty()) {
-                        setUpdateStatus(context, STATUS_ERROR)
-                        onError("Invalid release version tag")
-                        return@thread
-                    }
-
-                    val apkAsset = findApkAsset(json)
-                    if (apkAsset == null) {
-                        setUpdateStatus(context, STATUS_ERROR)
-                        onError("No APK file found in latest release")
-                        return@thread
-                    }
-
-                    if (isNewerVersion(currentVersion, latestVersion)) {
-                        setUpdateStatus(context, STATUS_IDLE)
-                        onUpdateAvailable(
-                            UpdateInfo(
-                                newVersion = latestVersion,
-                                downloadUrl = apkAsset.first,
-                                fileName = apkAsset.second
-                            )
-                        )
-                    } else {
-                        setUpdateStatus(context, STATUS_IDLE)
-                        onUpToDate()
-                    }
+                if (isNewerVersion(currentVersion, latestRelease.newVersion)) {
+                    setUpdateStatus(context, STATUS_IDLE)
+                    onUpdateAvailable(latestRelease)
+                } else {
+                    setUpdateStatus(context, STATUS_IDLE)
+                    onUpToDate()
                 }
             } catch (e: Exception) {
                 setUpdateStatus(context, STATUS_ERROR)
@@ -101,6 +68,82 @@ class UpdateManager(private val context: Context) {
                 isCheckingUpdates.set(false)
             }
         }
+    }
+
+    private fun fetchLatestReleaseFromApi(): UpdateInfo? {
+        return runCatching {
+            val request = Request.Builder()
+                .url(GITHUB_API_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "GitHub API returned HTTP ${response.code}, falling back to web release check")
+                    return null
+                }
+
+                val body = response.body.string()
+                if (body.isBlank()) return null
+
+                val json = JSONObject(body)
+                val latestVersion = json.optString("tag_name", "")
+                    .trim()
+                    .removePrefix("v")
+                    .removePrefix("V")
+                if (latestVersion.isEmpty()) return null
+
+                val apkAsset = findApkAsset(json) ?: return null
+                UpdateInfo(
+                    newVersion = latestVersion,
+                    downloadUrl = apkAsset.first,
+                    fileName = apkAsset.second
+                )
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "GitHub API check failed: ${e.message}")
+        }.getOrNull()
+    }
+
+    /**
+     * Fallback that resolves the latest release tag via GitHub web redirect and expanded assets HTML.
+     * Avoids the 60 req/hour unauthenticated rate limit on api.github.com.
+     */
+    private fun fetchLatestReleaseFromWeb(): UpdateInfo? {
+        return runCatching {
+            val redirectRequest = Request.Builder()
+                .url(GITHUB_WEB_LATEST_URL)
+                .head()
+                .header("User-Agent", USER_AGENT)
+                .build()
+
+            val tagName = httpClient.newCall(redirectRequest).execute().use { response ->
+                if (!response.isSuccessful) return null
+                extractTagFromReleaseUrl(response.request.url.toString())
+            } ?: return null
+
+            val latestVersion = tagName.trim().removePrefix("v").removePrefix("V")
+            if (latestVersion.isEmpty()) return null
+
+            val assetsRequest = Request.Builder()
+                .url("$GITHUB_WEB_EXPANDED_ASSETS_BASE/$tagName")
+                .header("User-Agent", USER_AGENT)
+                .build()
+
+            val apkAsset = httpClient.newCall(assetsRequest).execute().use { response ->
+                if (!response.isSuccessful) null
+                else extractApkAssetFromExpandedHtml(response.body.string())
+            } ?: ("$GITHUB_WEB_DOWNLOAD_BASE/$tagName/app-release.apk" to "app-release.apk")
+
+            UpdateInfo(
+                newVersion = latestVersion,
+                downloadUrl = apkAsset.first,
+                fileName = apkAsset.second
+            )
+        }.onFailure { e ->
+            Log.w(TAG, "GitHub web fallback check failed: ${e.message}")
+        }.getOrNull()
     }
 
     fun downloadUpdate(updateInfo: UpdateInfo): Long {
@@ -225,7 +268,14 @@ class UpdateManager(private val context: Context) {
 
     companion object {
         private const val TAG = "UpdateManager"
-        private const val GITHUB_API_URL = "https://api.github.com/repos/romiyusnandar/AdSkip/releases/latest"
+        private const val USER_AGENT = "AdSkip-Android"
+        private const val GITHUB_REPO = "romiyusnandar/AdSkip"
+        private const val GITHUB_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+        private const val GITHUB_WEB_LATEST_URL = "https://github.com/$GITHUB_REPO/releases/latest"
+        private const val GITHUB_WEB_EXPANDED_ASSETS_BASE = "https://github.com/$GITHUB_REPO/releases/expanded_assets"
+        private const val GITHUB_WEB_DOWNLOAD_BASE = "https://github.com/$GITHUB_REPO/releases/download"
+        private val APK_HREF_REGEX = Regex("""href="([^"]+\.apk)"""", RegexOption.IGNORE_CASE)
+
         private const val PREFS_NAME = "update_prefs"
         private const val KEY_PENDING_DOWNLOAD_ID = "pending_download_id"
         private const val KEY_PENDING_VERSION_NAME = "pending_version_name"
@@ -247,10 +297,36 @@ class UpdateManager(private val context: Context) {
             OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
                 .build()
         }
 
         val updateStatusState = mutableStateOf(STATUS_IDLE)
+
+        internal fun extractTagFromReleaseUrl(url: String): String? {
+            val marker = "/releases/tag/"
+            val idx = url.indexOf(marker)
+            if (idx == -1) return null
+            val rawTag = url.substring(idx + marker.length)
+                .substringBefore('?')
+                .substringBefore('#')
+                .trimEnd('/')
+            return rawTag.takeIf { it.isNotEmpty() }
+        }
+
+        internal fun extractApkAssetFromExpandedHtml(html: String): Pair<String, String>? {
+            val match = APK_HREF_REGEX.find(html) ?: return null
+            val rawHref = match.groupValues[1].trim()
+            if (rawHref.isEmpty()) return null
+            val fullUrl = if (rawHref.startsWith("http://") || rawHref.startsWith("https://")) {
+                rawHref
+            } else {
+                "https://github.com$rawHref"
+            }
+            val fileName = fullUrl.substringAfterLast('/').substringBefore('?')
+            if (fileName.isBlank()) return null
+            return fullUrl to fileName
+        }
 
         internal fun isNewerVersion(current: String, latest: String): Boolean {
             val currentParts = parseVersionParts(current)

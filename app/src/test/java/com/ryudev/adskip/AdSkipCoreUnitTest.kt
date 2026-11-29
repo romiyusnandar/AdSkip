@@ -62,4 +62,24 @@ class AdSkipCoreUnitTest {
         assertNull(parsed[0].note)
         assertEquals("Valid note", parsed[1].note)
     }
+
+    @Test
+    fun webFallbackParsers_extractTagAndApkAssetCorrectly() {
+        assertEquals(
+            "v2.7",
+            UpdateManager.extractTagFromReleaseUrl("https://github.com/romiyusnandar/AdSkip/releases/tag/v2.7")
+        )
+        assertNull(
+            UpdateManager.extractTagFromReleaseUrl("https://github.com/romiyusnandar/AdSkip/releases")
+        )
+
+        val html = """
+            <li><a href="/romiyusnandar/AdSkip/releases/download/v2.7/app-release.apk">app-release.apk</a></li>
+        """.trimIndent()
+        val asset = UpdateManager.extractApkAssetFromExpandedHtml(html)
+        assertEquals(
+            "https://github.com/romiyusnandar/AdSkip/releases/download/v2.7/app-release.apk" to "app-release.apk",
+            asset
+        )
+    }
 }
