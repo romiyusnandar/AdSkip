@@ -3,6 +3,7 @@
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/romiyusnandar/AdSkip?style=for-the-badge&color=green)](https://github.com/romiyusnandar/AdSkip/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android)](https://github.com/romiyusnandar/AdSkip/releases)
 [![Download APK](https://img.shields.io/badge/Download-Latest%20APK-orange?style=for-the-badge&logo=android)](https://github.com/romiyusnandar/AdSkip/releases/latest)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge)](LICENSE)
 
 **AdSkip (YouTube Auto-Skip)** adalah aplikasi Android ringan berbasis **Kotlin** dan **Jetpack Compose** dengan tampilan bergaya **iOS** untuk melewati iklan di **YouTube** dan **YouTube Music** secara otomatis menggunakan *Accessibility Service*. Cocok untuk kamu yang sering memutar musik atau video sambil bekerja tanpa ingin terganggu klik manual.
 
@@ -49,6 +50,13 @@
 3. Aktifkan **Accessibility Service** untuk **AdSkip** di pengaturan HP (bisa langsung lewat kartu *Status Sistem* di dalam aplikasi).
 4. Berikan izin **Notifications** agar status layanan tetap tampil di background.
 5. Nyalakan toggle **Jalankan Layanan** (dan **YouTube Music** bila diperlukan), lalu buka YouTube dan nikmati tanpa gangguan klik manual!
+
+---
+
+## 📄 Lisensi
+
+Proyek ini dilisensikan di bawah **Apache License 2.0** — lihat file [LICENSE](LICENSE) dan [NOTICE](NOTICE) untuk detail lengkapnya.
+Kamu bebas menggunakan, memodifikasi, dan mendistribusikan ulang proyek ini dengan syarat menyertakan lisensi, mencantumkan credit (**Romi Yusnandar** / file `NOTICE`), serta mencatat perubahan yang dibuat.
 
 ---
 
