@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
                         val updateToInstall = pendingUpdateDialog ?: availableUpdate ?: return@MainScreen
                         startUpdateFlow(updateToInstall)
                     },
+                    onCheckUpdateManual = {
+                        checkForUpdatesManual()
+                    },
                     onAutoUpdateToggled = { enabled ->
                         UpdateManager.setAutoUpdateEnabled(this, enabled)
                         if (enabled) {
@@ -143,6 +146,43 @@ class MainActivity : ComponentActivity() {
             onError = { error ->
                 runOnUiThread {
                     Log.w("Update", error)
+                }
+            }
+        )
+    }
+
+    private fun checkForUpdatesManual() {
+        updateManager.checkForUpdates(
+            currentVersion = currentAppVersion(),
+            onUpdateAvailable = { update ->
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    UpdateManager.setUpdateStatus(this, UpdateManager.STATUS_IDLE)
+                    availableUpdate = null
+                    pendingUpdateDialog = update
+                }
+            },
+            onUpToDate = {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    availableUpdate = null
+                    UpdateManager.setUpdateStatus(this, UpdateManager.STATUS_IDLE)
+                    Toast.makeText(
+                        this,
+                        getString(R.string.check_update_up_to_date),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onError = { error ->
+                runOnUiThread {
+                    Log.w("Update", error)
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    Toast.makeText(
+                        this,
+                        getString(R.string.check_update_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         )

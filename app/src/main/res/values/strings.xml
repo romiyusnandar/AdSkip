@@ -57,6 +57,24 @@
     <string name="skip_stats_subtitle">Track your daily and weekly skipped ads.</string>
     <string name="status_active_badge">Active</string>
     <string name="status_off_badge">Off</string>
+    <string name="yt_music_title">YouTube Music</string>
+    <string name="yt_music_subtitle_on">Auto-skip ads in YouTube Music</string>
+    <string name="yt_music_subtitle_off">YouTube Music auto-skip paused</string>
+    <string name="open_yt_music">Open YouTube Music</string>
+    <string name="check_update_now">Check for Updates</string>
+    <string name="check_update_up_to_date">You are already on the latest version</string>
+    <string name="check_update_failed">Failed to check for updates</string>
+    <string name="time_saved_label">Est. saved</string>
+    <string name="time_saved_seconds">%1$ds</string>
+    <string name="time_saved_minutes">%1$dm</string>
+    <string name="time_saved_minutes_seconds">%1$dm %2$ds</string>
+    <string name="time_saved_hours_minutes">%1$dh %2$dm</string>
+    <string name="reset_stats_action">Reset History</string>
+    <string name="reset_stats_dialog_title">Reset Skip History?</string>
+    <string name="reset_stats_dialog_message">All recorded daily and weekly skip statistics will be permanently cleared.</string>
+    <string name="reset_stats_confirm">Reset</string>
+    <string name="cancel_action">Cancel</string>
+    <string name="reset_stats_done">Skip history has been cleared</string>
 
     <string-array name="skip_keywords">
         <item>Skip</item>

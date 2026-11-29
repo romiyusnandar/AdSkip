@@ -57,6 +57,24 @@
     <string name="skip_stats_subtitle">Pantau iklan yang dilewati secara harian dan mingguan.</string>
     <string name="status_active_badge">Aktif</string>
     <string name="status_off_badge">Mati</string>
+    <string name="yt_music_title">YouTube Music</string>
+    <string name="yt_music_subtitle_on">Lewati iklan otomatis di YouTube Music</string>
+    <string name="yt_music_subtitle_off">Auto-skip YouTube Music dijeda</string>
+    <string name="open_yt_music">Buka YouTube Music</string>
+    <string name="check_update_now">Cek Pembaruan</string>
+    <string name="check_update_up_to_date">Aplikasi sudah menggunakan versi terbaru</string>
+    <string name="check_update_failed">Gagal memeriksa pembaruan</string>
+    <string name="time_saved_label">Est. hemat</string>
+    <string name="time_saved_seconds">%1$ddtk</string>
+    <string name="time_saved_minutes">%1$dmnt</string>
+    <string name="time_saved_minutes_seconds">%1$dmnt %2$ddtk</string>
+    <string name="time_saved_hours_minutes">%1$djam %2$dmnt</string>
+    <string name="reset_stats_action">Reset Riwayat</string>
+    <string name="reset_stats_dialog_title">Reset Riwayat Skip?</string>
+    <string name="reset_stats_dialog_message">Seluruh catatan statistik harian dan mingguan akan dihapus permanen.</string>
+    <string name="reset_stats_confirm">Reset</string>
+    <string name="cancel_action">Batal</string>
+    <string name="reset_stats_done">Riwayat statistik berhasil direset</string>
 
     <string-array name="skip_keywords">
         <item>Lewati</item>

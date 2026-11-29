@@ -38,7 +38,9 @@ class AutoSkipService : AccessibilityService() {
         private const val NOTIFICATION_ID = 1
         private const val PREFS_NAME = "adskip_prefs"
         private const val KEY_FEATURE_ENABLED = "feature_enabled"
+        private const val KEY_YT_MUSIC_ENABLED = "yt_music_enabled"
         private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
+        private const val YOUTUBE_MUSIC_PACKAGE = "com.google.android.apps.youtube.music"
         private const val SCAN_THROTTLE_MS = 350L
         private const val CLICK_COOLDOWN_MS = 1200L
         private const val CONFIRM_COOLDOWN_MS = 1800L
@@ -49,16 +51,28 @@ class AutoSkipService : AccessibilityService() {
             "com.google.android.youtube:id/skip_ad_button",
             "com.google.android.youtube:id/skip_ad_button_text",
             "com.google.android.youtube:id/skip_ad_button_container",
-            "com.google.android.youtube:id/modern_skip_ad_text"
+            "com.google.android.youtube:id/modern_skip_ad_text",
+            "com.google.android.apps.youtube.music:id/skip_ad_button",
+            "com.google.android.apps.youtube.music:id/skip_ad_button_text",
+            "com.google.android.apps.youtube.music:id/skip_ad_button_container",
+            "com.google.android.apps.youtube.music:id/modern_skip_ad_text"
         )
 
         var isFeatureEnabled = mutableStateOf(false)
+        var isYouTubeMusicEnabled = mutableStateOf(true)
         private var onFeatureToggle: ((Boolean) -> Unit)? = null
 
         fun syncFeatureEnabled(context: Context) {
-            val enabled = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_FEATURE_ENABLED, false)
-            isFeatureEnabled.value = enabled
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            isFeatureEnabled.value = prefs.getBoolean(KEY_FEATURE_ENABLED, false)
+            isYouTubeMusicEnabled.value = prefs.getBoolean(KEY_YT_MUSIC_ENABLED, true)
+        }
+
+        fun setYouTubeMusicEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putBoolean(KEY_YT_MUSIC_ENABLED, enabled)
+            }
+            isYouTubeMusicEnabled.value = enabled
         }
 
         fun setFeatureEnabled(context: Context, enabled: Boolean) {
@@ -203,7 +217,10 @@ class AutoSkipService : AccessibilityService() {
         if (!isFeatureEnabled.value || event == null) return
 
         try {
-            if (event.packageName?.toString() != YOUTUBE_PACKAGE) return
+            val pkg = event.packageName?.toString()
+            val isSupportedPackage = pkg == YOUTUBE_PACKAGE ||
+                (isYouTubeMusicEnabled.value && pkg == YOUTUBE_MUSIC_PACKAGE)
+            if (!isSupportedPackage) return
 
             val eventType = event.eventType
             val isSupportedEvent = eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||

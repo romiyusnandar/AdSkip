@@ -4,12 +4,17 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +42,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,8 +64,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -92,6 +100,7 @@ fun MainScreen(
     onShowUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
     onConfirmUpdate: () -> Unit = {},
+    onCheckUpdateManual: () -> Unit = {},
     onAutoUpdateToggled: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -99,6 +108,7 @@ fun MainScreen(
 
     val appVersion = remember(context) { getAppVersion(context) }
     val isFeatureActive by AutoSkipService.isFeatureEnabled
+    val isYouTubeMusicEnabled by AutoSkipService.isYouTubeMusicEnabled
     val updateStatus by UpdateManager.updateStatusState
     val statsVersion by SkipStatsStore.statsVersion
 
@@ -111,6 +121,7 @@ fun MainScreen(
     var resumeTick by remember { mutableIntStateOf(0) }
     var selectedNavTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedStatsSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var showResetStatsDialog by remember { mutableStateOf(false) }
 
     val statsSnapshot = remember(statsVersion, resumeTick) {
         SkipStatsStore.getSnapshot(context)
@@ -123,6 +134,7 @@ fun MainScreen(
                 isAccessibilityEnabled =
                     isAccessibilityServiceEnabled(context, AutoSkipService::class.java)
                 isAutoUpdateEnabled = UpdateManager.isAutoUpdateEnabled(context)
+                AutoSkipService.syncFeatureEnabled(context)
                 UpdateManager.syncState(context)
                 resumeTick++
             }
@@ -151,34 +163,48 @@ fun MainScreen(
             .fillMaxSize()
             .background(iosColors.groupedBackground)
     ) {
-        Crossfade(
+        AnimatedContent(
             targetState = selectedNavTab,
-            label = "mainTabCrossfade"
+            transitionSpec = {
+                val direction = if (targetState > initialState) 1 else -1
+                val spec = tween<IntOffset>(durationMillis = 260, easing = FastOutSlowInEasing)
+                val fadeSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+                (slideInHorizontally(animationSpec = spec) { fullWidth -> (fullWidth * 0.14f * direction).toInt() } +
+                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = spec) { fullWidth -> (-fullWidth * 0.14f * direction).toInt() } +
+                        fadeOut(animationSpec = fadeSpec))
+            },
+            label = "mainTabSlideFade"
         ) { currentTab ->
             when (currentTab) {
                 0 -> DashboardTabContent(
                     appVersion = appVersion,
                     isAccessibilityEnabled = isAccessibilityEnabled,
                     isFeatureActive = isFeatureActive,
+                    isYouTubeMusicEnabled = isYouTubeMusicEnabled,
                     isAutoUpdateEnabled = isAutoUpdateEnabled,
                     updateStatus = updateStatus,
                     availableUpdate = availableUpdate,
                     todaySummary = statsSnapshot.todaySummary,
                     onOpenAccessibility = { openAccessibilitySettings(context) },
                     onServiceToggled = { AutoSkipService.setFeatureEnabled(context, it) },
+                    onYouTubeMusicToggled = { AutoSkipService.setYouTubeMusicEnabled(context, it) },
                     onAutoUpdateToggled = { enabled ->
                         isAutoUpdateEnabled = enabled
                         onAutoUpdateToggled(enabled)
                     },
+                    onCheckUpdateManual = onCheckUpdateManual,
                     onShowUpdateDialog = onShowUpdateDialog,
                     onOpenYouTube = { openYouTube(context) },
+                    onOpenYouTubeMusic = { openYouTubeMusic(context) },
                     onOpenStatsTab = { selectedNavTab = 1 }
                 )
 
                 else -> StatsTabContent(
                     snapshot = statsSnapshot,
                     selectedSubTab = selectedStatsSubTab,
-                    onSubTabSelected = { selectedStatsSubTab = it }
+                    onSubTabSelected = { selectedStatsSubTab = it },
+                    onRequestResetHistory = { showResetStatsDialog = true }
                 )
             }
         }
@@ -212,6 +238,26 @@ fun MainScreen(
             onDismiss = onDismissUpdateDialog
         )
     }
+
+    if (showResetStatsDialog) {
+        IosAlertDialog(
+            title = stringResource(R.string.reset_stats_dialog_title),
+            message = stringResource(R.string.reset_stats_dialog_message),
+            confirmText = stringResource(R.string.reset_stats_confirm),
+            dismissText = stringResource(R.string.cancel_action),
+            isDestructiveConfirm = true,
+            onConfirm = {
+                showResetStatsDialog = false
+                SkipStatsStore.clearHistory(context)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.reset_stats_done),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showResetStatsDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -219,15 +265,19 @@ private fun DashboardTabContent(
     appVersion: String,
     isAccessibilityEnabled: Boolean,
     isFeatureActive: Boolean,
+    isYouTubeMusicEnabled: Boolean,
     isAutoUpdateEnabled: Boolean,
     updateStatus: String,
     availableUpdate: UpdateManager.UpdateInfo?,
     todaySummary: SkipDaySummary,
     onOpenAccessibility: () -> Unit,
     onServiceToggled: (Boolean) -> Unit,
+    onYouTubeMusicToggled: (Boolean) -> Unit,
     onAutoUpdateToggled: (Boolean) -> Unit,
+    onCheckUpdateManual: () -> Unit,
     onShowUpdateDialog: () -> Unit,
     onOpenYouTube: () -> Unit,
+    onOpenYouTubeMusic: () -> Unit,
     onOpenStatsTab: () -> Unit
 ) {
     val iosColors = IosTheme.colors
@@ -328,6 +378,7 @@ private fun DashboardTabContent(
 
         // Controls Section
         val isServiceSwitchChecked = isAccessibilityEnabled && isFeatureActive
+        val isCheckingUpdate = updateStatus == UpdateManager.STATUS_CHECKING
         val controlsFooter = if (isAccessibilityEnabled) {
             stringResource(R.string.accessibility_restart_warning)
         } else {
@@ -355,6 +406,22 @@ private fun DashboardTabContent(
             IosInsetDivider()
 
             IosSettingSwitchRow(
+                title = stringResource(R.string.yt_music_title),
+                subtitle = if (isYouTubeMusicEnabled) {
+                    stringResource(R.string.yt_music_subtitle_on)
+                } else {
+                    stringResource(R.string.yt_music_subtitle_off)
+                },
+                checked = isYouTubeMusicEnabled,
+                enabled = isAccessibilityEnabled,
+                icon = Icons.Default.PlayArrow,
+                badgeColor = iosColors.orange,
+                onCheckedChange = onYouTubeMusicToggled
+            )
+
+            IosInsetDivider()
+
+            IosSettingSwitchRow(
                 title = stringResource(R.string.auto_update_title),
                 subtitle = if (isAutoUpdateEnabled) {
                     stringResource(updateStatusToTextRes(updateStatus))
@@ -367,6 +434,45 @@ private fun DashboardTabContent(
                 badgeColor = iosColors.indigo,
                 onCheckedChange = onAutoUpdateToggled
             )
+
+            IosInsetDivider()
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isCheckingUpdate, onClick = onCheckUpdateManual)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IosIconBadge(
+                    icon = Icons.Default.Refresh,
+                    backgroundColor = iosColors.blue
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = if (isCheckingUpdate) {
+                        stringResource(R.string.auto_update_status_checking)
+                    } else {
+                        stringResource(R.string.check_update_now)
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = iosColors.blue,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isCheckingUpdate) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = iosColors.blue
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = iosColors.labelTertiary
+                    )
+                }
+            }
         }
 
         // Manual Update Banner (only when Auto Update is off & update is found)
@@ -451,6 +557,33 @@ private fun DashboardTabContent(
                     tint = iosColors.labelTertiary
                 )
             }
+
+            IosInsetDivider()
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenYouTubeMusic)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IosIconBadge(
+                    icon = Icons.Default.PlayArrow,
+                    backgroundColor = iosColors.orange
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.open_yt_music),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = iosColors.labelPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = iosColors.labelTertiary
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(104.dp))
@@ -461,9 +594,13 @@ private fun DashboardTabContent(
 private fun StatsTabContent(
     snapshot: SkipStatsSnapshot,
     selectedSubTab: Int,
-    onSubTabSelected: (Int) -> Unit
+    onSubTabSelected: (Int) -> Unit,
+    onRequestResetHistory: () -> Unit
 ) {
     val iosColors = IosTheme.colors
+    val totalSavedFormatted = formatTimeSaved(
+        SkipStatsStore.estimateSavedSeconds(snapshot.totalAllTimeInRetention)
+    )
 
     Column(
         modifier = Modifier
@@ -486,16 +623,13 @@ private fun StatsTabContent(
 
             Surface(
                 shape = CircleShape,
-                color = iosColors.blue.copy(alpha = 0.12f)
+                color = iosColors.green.copy(alpha = 0.14f)
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.skip_stats_week_total,
-                        snapshot.totalAllTimeInRetention
-                    ),
+                    text = "${stringResource(R.string.time_saved_label)} ~$totalSavedFormatted",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = iosColors.blue,
+                    color = iosColors.green,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -529,6 +663,27 @@ private fun StatsTabContent(
             )
         } else {
             WeeklyStatsList(weeklySummaries = snapshot.weeklySummaries)
+        }
+
+        if (snapshot.totalAllTimeInRetention > 0) {
+            Spacer(modifier = Modifier.height(22.dp))
+            IosGroupedSection {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onRequestResetHistory)
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.reset_stats_action),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = iosColors.red,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(104.dp))
@@ -700,6 +855,9 @@ private fun IosSettingSwitchRow(
 @Composable
 private fun TodayStatsCard(todaySummary: SkipDaySummary) {
     val iosColors = IosTheme.colors
+    val savedFormatted = formatTimeSaved(
+        SkipStatsStore.estimateSavedSeconds(todaySummary.skipCount)
+    )
 
     IosGroupedSection {
         Column(
@@ -709,10 +867,10 @@ private fun TodayStatsCard(todaySummary: SkipDaySummary) {
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = todaySummary.dayLabel,
                         style = MaterialTheme.typography.labelMedium,
@@ -733,6 +891,19 @@ private fun TodayStatsCard(todaySummary: SkipDaySummary) {
                         text = stringResource(R.string.skip_stats_today_suffix),
                         style = MaterialTheme.typography.bodyMedium,
                         color = iosColors.labelSecondary
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = iosColors.green.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "${stringResource(R.string.time_saved_label)} ~$savedFormatted",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = iosColors.green,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -806,6 +977,9 @@ private fun WeeklyStatsList(weeklySummaries: List<SkipWeekSummary>) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         weeklySummaries.forEach { weekSummary ->
             val maxDaySkips = weekSummary.days.maxOfOrNull { it.skipCount }?.coerceAtLeast(1) ?: 1
+            val weekSaved = formatTimeSaved(
+                SkipStatsStore.estimateSavedSeconds(weekSummary.totalSkips)
+            )
 
             IosGroupedSection {
                 Column(
@@ -818,11 +992,18 @@ private fun WeeklyStatsList(weeklySummaries: List<SkipWeekSummary>) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = weekSummary.weekLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = iosColors.labelPrimary
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = weekSummary.weekLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = iosColors.labelPrimary
+                            )
+                            Text(
+                                text = "${stringResource(R.string.time_saved_label)} ~$weekSaved",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = iosColors.green
+                            )
+                        }
                         Surface(
                             shape = CircleShape,
                             color = iosColors.blue.copy(alpha = 0.12f)
@@ -926,6 +1107,21 @@ private fun DayProgressRow(
     }
 }
 
+@Composable
+private fun formatTimeSaved(totalSeconds: Int): String {
+    val safeSeconds = totalSeconds.coerceAtLeast(0)
+    val hours = safeSeconds / 3600
+    val minutes = (safeSeconds % 3600) / 60
+    val seconds = safeSeconds % 60
+
+    return when {
+        hours > 0 -> stringResource(R.string.time_saved_hours_minutes, hours, minutes)
+        minutes > 0 && seconds > 0 -> stringResource(R.string.time_saved_minutes_seconds, minutes, seconds)
+        minutes > 0 -> stringResource(R.string.time_saved_minutes, minutes)
+        else -> stringResource(R.string.time_saved_seconds, seconds)
+    }
+}
+
 private fun updateStatusToTextRes(status: String): Int {
     return when (status) {
         UpdateManager.STATUS_CHECKING -> R.string.auto_update_status_checking
@@ -965,6 +1161,17 @@ private fun openYouTube(context: Context) {
     }
 
     val webIntent = Intent(Intent.ACTION_VIEW, "https://www.youtube.com".toUri())
+    runCatching { context.startActivity(webIntent) }
+}
+
+private fun openYouTubeMusic(context: Context) {
+    val appIntent = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.youtube.music")
+    if (appIntent != null) {
+        runCatching { context.startActivity(appIntent) }
+        return
+    }
+
+    val webIntent = Intent(Intent.ACTION_VIEW, "https://music.youtube.com".toUri())
     runCatching { context.startActivity(webIntent) }
 }
 

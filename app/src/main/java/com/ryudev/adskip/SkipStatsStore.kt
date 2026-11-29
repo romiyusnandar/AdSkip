@@ -51,6 +51,21 @@ object SkipStatsStore {
      */
     val statsVersion = mutableIntStateOf(0)
 
+    const val ESTIMATED_SECONDS_PER_SKIP = 10
+
+    fun estimateSavedSeconds(skipCount: Int): Int {
+        return (skipCount.coerceAtLeast(0)) * ESTIMATED_SECONDS_PER_SKIP
+    }
+
+    fun clearHistory(context: Context) {
+        synchronized(lock) {
+            val prefs = context.getSharedPreferences(SKIP_STATS_PREFS, Context.MODE_PRIVATE)
+            prefs.edit { remove(KEY_SKIP_EVENTS) }
+            cachedEvents = emptyList()
+        }
+        statsVersion.intValue++
+    }
+
     fun recordSkip(context: Context, matchedText: String, note: String? = null) {
         val now = System.currentTimeMillis()
         synchronized(lock) {

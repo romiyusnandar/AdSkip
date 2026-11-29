@@ -3,7 +3,9 @@ package com.ryudev.adskip.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -262,7 +265,8 @@ fun IosAlertDialog(
     confirmText: String,
     dismissText: String,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isDestructiveConfirm: Boolean = false
 ) {
     val iosColors = IosTheme.colors
 
@@ -339,7 +343,7 @@ fun IosAlertDialog(
                             text = confirmText,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = iosColors.blue
+                            color = if (isDestructiveConfirm) iosColors.red else iosColors.blue
                         )
                     }
                 }
@@ -416,7 +420,7 @@ fun IosGlassTabBar(
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
@@ -435,16 +439,50 @@ fun IosGlassTabBar(
                 )
                 .padding(5.dp)
         ) {
+            val safeIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            val tabWidth = maxWidth / items.size.coerceAtLeast(1)
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * safeIndex,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "iosGlassPillOffset"
+            )
+
+            // Sliding frosted glass pill indicator
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(glassShape)
+                    .background(activePillFill)
+                    .border(
+                        width = 0.75.dp,
+                        color = activePillBorder,
+                        shape = glassShape
+                    )
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEachIndexed { index, item ->
-                    val isSelected = index == selectedIndex
+                    val isSelected = index == safeIndex
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) iosColors.blue else iosColors.labelSecondary,
+                        animationSpec = tween(durationMillis = 220),
                         label = "iosGlassTabColor"
+                    )
+                    val itemScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.0f else 0.94f,
+                        animationSpec = spring(
+                            dampingRatio = 0.8f,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "iosGlassTabScale"
                     )
                     val interactionSource = remember { MutableInteractionSource() }
 
@@ -453,19 +491,6 @@ fun IosGlassTabBar(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(glassShape)
-                            .then(
-                                if (isSelected) {
-                                    Modifier
-                                        .background(activePillFill)
-                                        .border(
-                                            width = 0.75.dp,
-                                            color = activePillBorder,
-                                            shape = glassShape
-                                        )
-                                } else {
-                                    Modifier
-                                }
-                            )
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null
@@ -473,6 +498,7 @@ fun IosGlassTabBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
+                            modifier = Modifier.scale(itemScale),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {

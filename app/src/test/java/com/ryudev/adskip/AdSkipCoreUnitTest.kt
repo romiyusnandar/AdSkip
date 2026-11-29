@@ -82,4 +82,11 @@ class AdSkipCoreUnitTest {
             asset
         )
     }
+
+    @Test
+    fun estimateSavedSeconds_handlesZeroNegativeAndPositiveCounts() {
+        assertEquals(0, SkipStatsStore.estimateSavedSeconds(0))
+        assertEquals(0, SkipStatsStore.estimateSavedSeconds(-3))
+        assertEquals(50, SkipStatsStore.estimateSavedSeconds(5))
+    }
 }
