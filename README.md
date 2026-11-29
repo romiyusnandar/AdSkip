@@ -4,20 +4,51 @@
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android)](https://github.com/romiyusnandar/AdSkip/releases)
 [![Download APK](https://img.shields.io/badge/Download-Latest%20APK-orange?style=for-the-badge&logo=android)](https://github.com/romiyusnandar/AdSkip/releases/latest)
 
-**YouTube Auto-Skip** adalah aplikasi Android ringan yang dibuat dengan Kotlin dan Jetpack Compose untuk membantu melewati iklan YouTube secara otomatis menggunakan *Accessibility Service*. Cocok untuk kamu yang suka mendengarkan lagu saat bekerja dengan tangan yang kotor/sibuk.
+**AdSkip (YouTube Auto-Skip)** adalah aplikasi Android ringan berbasis **Kotlin** dan **Jetpack Compose** dengan tampilan bergaya **iOS** untuk melewati iklan di **YouTube** dan **YouTube Music** secara otomatis menggunakan *Accessibility Service*. Cocok untuk kamu yang sering memutar musik atau video sambil bekerja tanpa ingin terganggu klik manual.
 
 ---
 
-## Fitur Utama
-* **Auto Skip:** Otomatis menekan tombol "Skip Ad" atau "Lewati Iklan" begitu muncul. Cocok bagi user yang suka putar musik sambil kerja.
+## 📱 Preview Aplikasi
 
-## Cara Instalasi
-1.  Download APK versi terbaru melalui tombol **Download Latest APK** di atas.
-2.  Install APK di smartphone Android kamu.
-3.  Berikan izin **Accessibility Service** untuk aplikasi ini di pengaturan HP.
-4.  Pastikan izin **Notifications** aktif agar service tetap berjalan di background.
-5.  Buka YouTube dan nikmati pengalaman tanpa gangguan klik manual!
+<p align="center">
+  <table>
+    <tr>
+      <td align="center"><b>Dashboard</b></td>
+      <td align="center"><b>Statistik Harian</b></td>
+      <td align="center"><b>Riwayat Mingguan</b></td>
+    </tr>
+    <tr>
+      <td><img src="docs/screenshots/dashboard.png" alt="Dashboard AdSkip" width="250" /></td>
+      <td><img src="docs/screenshots/stats_daily.png" alt="Statistik Harian AdSkip" width="250" /></td>
+      <td><img src="docs/screenshots/stats_weekly.png" alt="Riwayat Mingguan AdSkip" width="250" /></td>
+    </tr>
+  </table>
+</p>
 
+---
+
+## ✨ Fitur Utama
+
+- **Auto-Skip YouTube & YouTube Music:** Otomatis mendeteksi dan menekan tombol *"Skip"* / *"Lewati Iklan"* di YouTube maupun YouTube Music (dilengkapi toggle terpisah dan tombol aksi cepat).
+- **Auto-Confirm "Masih Menonton?":** Secara otomatis mengonfirmasi dialog jeda *"Lanjutkan menonton?"* agar pemutaran tidak berhenti di tengah jalan.
+- **Tampilan Bergaya iOS (Light & Dark Mode):** Desain bersih dengan *iOS Grouped Sections*, *Cupertino Switch*, *Segmented Control*, serta **iOS Glass Tab Bar** dengan animasi perpindahan halus.
+- **Statistik Lengkap & Estimasi Waktu Dihemat:**
+  - Ringkasan **Hari Ini** langsung di halaman Dashboard.
+  - Tab **Statistik** khusus yang berisi rincian **Harian (7 Hari Terakhir)** dan **Riwayat Mingguan** lengkap dengan progress bar.
+  - Menampilkan **Estimasi Waktu Dihemat** dari total iklan yang berhasil dilewati.
+  - Opsi **Reset Riwayat** dengan dialog konfirmasi.
+- **Pembaruan Otomatis & Cek Manual:** Mendukung *Auto Update* langsung dari GitHub Releases serta tombol **Cek Pembaruan** manual (dilengkapi fallback anti-rate-limit).
+- **Kontrol Cepat via Notifikasi:** Layanan dapat dimatikan langsung dari notifikasi yang berjalan di background.
+
+---
+
+## 📥 Cara Instalasi
+
+1. Download APK versi terbaru melalui tombol **Download Latest APK** di atas.
+2. Install APK di smartphone Android kamu.
+3. Aktifkan **Accessibility Service** untuk **AdSkip** di pengaturan HP (bisa langsung lewat kartu *Status Sistem* di dalam aplikasi).
+4. Berikan izin **Notifications** agar status layanan tetap tampil di background.
+5. Nyalakan toggle **Jalankan Layanan** (dan **YouTube Music** bila diperlukan), lalu buka YouTube dan nikmati tanpa gangguan klik manual!
 
 ---
 
