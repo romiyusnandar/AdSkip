@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
@@ -15,17 +16,15 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 
 class AutoSkipService : AccessibilityService() {
 
-    private val CHANNELID = "AdServiceChannel"
-    private val skipKeywords: List<String>
-        get() = resources.getStringArray(R.array.skip_keywords).toList()
-    private val autoConfirmPromptKeywords: List<String>
-        get() = resources.getStringArray(R.array.auto_confirm_prompt_keywords).toList()
-    private val autoConfirmActionKeywords: List<String>
-        get() = resources.getStringArray(R.array.auto_confirm_action_keywords).toList()
+    private var cachedSkipKeywords: List<String> = emptyList()
+    private var cachedAutoConfirmPromptKeywords: List<String> = emptyList()
+    private var cachedAutoConfirmActionKeywords: List<String> = emptyList()
 
+    private val reusableBounds = Rect()
     private var lastScanUptimeMs = 0L
     private var lastClickedNodeKey = ""
     private var lastClickUptimeMs = 0L
@@ -34,6 +33,8 @@ class AutoSkipService : AccessibilityService() {
 
     companion object {
         const val ACTION_DISABLE_FROM_NOTIFICATION = "com.ryudev.adskip.action.DISABLE_FROM_NOTIFICATION"
+        private const val TAG = "AutoSkip"
+        private const val CHANNEL_ID = "AdServiceChannel"
         private const val NOTIFICATION_ID = 1
         private const val PREFS_NAME = "adskip_prefs"
         private const val KEY_FEATURE_ENABLED = "feature_enabled"
@@ -42,6 +43,15 @@ class AutoSkipService : AccessibilityService() {
         private const val CLICK_COOLDOWN_MS = 1200L
         private const val CONFIRM_COOLDOWN_MS = 1800L
         private const val MAX_PARENT_DEPTH = 8
+        private const val MAX_SKIP_LABEL_LENGTH = 24
+
+        private val YOUTUBE_SKIP_VIEW_IDS = listOf(
+            "com.google.android.youtube:id/skip_ad_button",
+            "com.google.android.youtube:id/skip_ad_button_text",
+            "com.google.android.youtube:id/skip_ad_button_container",
+            "com.google.android.youtube:id/modern_skip_ad_text"
+        )
+
         var isFeatureEnabled = mutableStateOf(false)
         private var onFeatureToggle: ((Boolean) -> Unit)? = null
 
@@ -56,7 +66,7 @@ class AutoSkipService : AccessibilityService() {
             val previousEnabled = prefs.getBoolean(KEY_FEATURE_ENABLED, false)
             val hasChanged = previousEnabled != enabled
 
-            prefs.edit().putBoolean(KEY_FEATURE_ENABLED, enabled).apply()
+            prefs.edit { putBoolean(KEY_FEATURE_ENABLED, enabled) }
             isFeatureEnabled.value = enabled
 
             if (!enabled) {
@@ -84,6 +94,7 @@ class AutoSkipService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        reloadKeywords()
         createNotificationChannel()
         syncFeatureEnabled(this)
         onFeatureToggle = { enabled ->
@@ -97,15 +108,34 @@ class AutoSkipService : AccessibilityService() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reloadKeywords()
+    }
+
+    private fun reloadKeywords() {
+        cachedSkipKeywords = resources.getStringArray(R.array.skip_keywords)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        cachedAutoConfirmPromptKeywords = resources.getStringArray(R.array.auto_confirm_prompt_keywords)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        cachedAutoConfirmActionKeywords = resources.getStringArray(R.array.auto_confirm_action_keywords)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
     private fun showStatusNotification() {
         if (isNotificationShown) return
 
-        val intent = Intent(this, MainActivity::class.java)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
             intent,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val stopIntent = Intent(this, NotificationActionReceiver::class.java).apply {
@@ -118,11 +148,12 @@ class AutoSkipService : AccessibilityService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(this, CHANNELID)
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title_active))
             .setContentText(getString(R.string.notification_text_waiting))
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setOngoing(true)
+            .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pendingIntent)
             .addAction(
@@ -137,7 +168,7 @@ class AutoSkipService : AccessibilityService() {
             manager?.notify(NOTIFICATION_ID, notification)
             isNotificationShown = true
         } catch (e: Exception) {
-            Log.e("AutoSkip", "Gagal menampilkan notifikasi service: ${e.message}")
+            Log.e(TAG, "Failed to show service notification: ${e.message}")
             val reason = e.message ?: getString(R.string.generic_unknown_error)
             Toast.makeText(
                 this,
@@ -156,10 +187,12 @@ class AutoSkipService : AccessibilityService() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val serviceChannel = NotificationChannel(
-                CHANNELID,
+                CHANNEL_ID,
                 getString(R.string.notification_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setShowBadge(false)
+            }
 
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(serviceChannel)
@@ -184,16 +217,22 @@ class AutoSkipService : AccessibilityService() {
             val rootNode = rootInActiveWindow ?: return
             try {
                 if (tryAutoConfirmContinuePrompt(rootNode, now)) {
-                    Log.d("AutoSkip", "Continue watching dialog auto-confirmed")
+                    Log.d(TAG, "Continue watching dialog auto-confirmed")
                     return
                 }
 
-                for (keyword in skipKeywords) {
-                    if (findAndClickByKeyword(rootNode, keyword, now)) {
-                        val message = getString(R.string.ad_skipped, keyword)
-                        SkipStatsStore.recordSkip(this, matchedText = keyword, note = message)
-                        Log.d("AutoSkip", message)
-                        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                // 1. Fast & accurate path: match known YouTube Skip Ad resource IDs
+                val matchedById = findAndClickByViewIds(rootNode, now)
+                if (matchedById != null) {
+                    notifyAdSkipped(matchedById)
+                    return
+                }
+
+                // 2. Fallback path: match exact/short skip button labels to avoid false clicks on video titles
+                for (keyword in cachedSkipKeywords) {
+                    val matchedLabel = findAndClickByKeyword(rootNode, keyword, now)
+                    if (matchedLabel != null) {
+                        notifyAdSkipped(matchedLabel)
                         return
                     }
                 }
@@ -201,15 +240,39 @@ class AutoSkipService : AccessibilityService() {
                 rootNode.safeRecycle()
             }
         } catch (e: Exception) {
-            Log.e("AutoSkip", "onAccessibilityEvent error: ${e.message}", e)
+            Log.e(TAG, "onAccessibilityEvent error: ${e.message}", e)
         }
+    }
+
+    private fun notifyAdSkipped(matchedLabel: String) {
+        val message = getString(R.string.ad_skipped, matchedLabel)
+        SkipStatsStore.recordSkip(this, matchedText = matchedLabel, note = message)
+        Log.d(TAG, message)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun findAndClickByViewIds(rootNode: AccessibilityNodeInfo, now: Long): String? {
+        for (viewId in YOUTUBE_SKIP_VIEW_IDS) {
+            val nodes = rootNode.findAccessibilityNodeInfosByViewId(viewId)
+            try {
+                for (node in nodes) {
+                    if (!node.isVisibleToUser) continue
+                    if (tryClick(node, now)) {
+                        return extractLabel(node) ?: "Skip"
+                    }
+                }
+            } finally {
+                nodes.forEach { it.safeRecycle() }
+            }
+        }
+        return null
     }
 
     private fun tryAutoConfirmContinuePrompt(rootNode: AccessibilityNodeInfo, now: Long): Boolean {
         if (now - lastConfirmUptimeMs < CONFIRM_COOLDOWN_MS) return false
-        if (!containsAnyKeyword(rootNode, autoConfirmPromptKeywords)) return false
+        if (!containsAnyKeyword(rootNode, cachedAutoConfirmPromptKeywords)) return false
 
-        if (findAndClickExactAction(rootNode, autoConfirmActionKeywords, now)) {
+        if (findAndClickExactAction(rootNode, cachedAutoConfirmActionKeywords, now)) {
             lastConfirmUptimeMs = now
             return true
         }
@@ -225,6 +288,7 @@ class AutoSkipService : AccessibilityService() {
             val nodes = rootNode.findAccessibilityNodeInfosByText(keyword)
             try {
                 for (node in nodes) {
+                    if (!node.isVisibleToUser) continue
                     if (!matchesExactLabel(node, keyword)) continue
                     if (tryClick(node, now)) {
                         return true
@@ -247,11 +311,31 @@ class AutoSkipService : AccessibilityService() {
             contentDesc.equals(expected, ignoreCase = true)
     }
 
+    private fun isLikelySkipButton(node: AccessibilityNodeInfo, keyword: String): Boolean {
+        if (!node.isVisibleToUser) return false
+        val text = node.text?.toString()?.trim().orEmpty()
+        val contentDesc = node.contentDescription?.toString()?.trim().orEmpty()
+        val candidate = when {
+            text.isNotEmpty() -> text
+            contentDesc.isNotEmpty() -> contentDesc
+            else -> return false
+        }
+        if (candidate.length > MAX_SKIP_LABEL_LENGTH) return false
+        return candidate.equals(keyword, ignoreCase = true) ||
+            candidate.startsWith("$keyword ", ignoreCase = true)
+    }
+
+    private fun extractLabel(node: AccessibilityNodeInfo): String? {
+        val text = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        if (text != null) return text
+        return node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     private fun containsAnyKeyword(rootNode: AccessibilityNodeInfo, keywords: List<String>): Boolean {
         for (keyword in keywords) {
             val nodes = rootNode.findAccessibilityNodeInfosByText(keyword)
             try {
-                if (nodes.isNotEmpty()) {
+                if (nodes.any { it.isVisibleToUser }) {
                     return true
                 }
             } finally {
@@ -261,63 +345,66 @@ class AutoSkipService : AccessibilityService() {
         return false
     }
 
-    private fun findAndClickByKeyword(rootNode: AccessibilityNodeInfo, keyword: String, now: Long): Boolean {
+    private fun findAndClickByKeyword(rootNode: AccessibilityNodeInfo, keyword: String, now: Long): String? {
         val nodes = rootNode.findAccessibilityNodeInfosByText(keyword)
         try {
             for (node in nodes) {
+                if (!isLikelySkipButton(node, keyword)) continue
                 if (tryClick(node, now)) {
-                    return true
+                    return extractLabel(node) ?: keyword
                 }
             }
         } finally {
             nodes.forEach { it.safeRecycle() }
         }
-        return false
+        return null
     }
 
     private fun tryClick(node: AccessibilityNodeInfo?, now: Long): Boolean {
         var currentNode = node
         var depth = 0
 
-        while (currentNode != null && depth <= MAX_PARENT_DEPTH) {
-            if (currentNode.isClickable && currentNode.isEnabled) {
-                val nodeKey = buildNodeKey(currentNode)
-                if (nodeKey == lastClickedNodeKey && now - lastClickUptimeMs < CLICK_COOLDOWN_MS) {
-                    return false
+        try {
+            while (currentNode != null && depth <= MAX_PARENT_DEPTH) {
+                if (currentNode.isClickable && currentNode.isEnabled) {
+                    val nodeKey = buildNodeKey(currentNode)
+                    if (nodeKey == lastClickedNodeKey && now - lastClickUptimeMs < CLICK_COOLDOWN_MS) {
+                        return false
+                    }
+
+                    val clicked = currentNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    if (clicked) {
+                        lastClickedNodeKey = nodeKey
+                        lastClickUptimeMs = now
+                    }
+                    return clicked
                 }
 
-                val clicked = currentNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                if (clicked) {
-                    lastClickedNodeKey = nodeKey
-                    lastClickUptimeMs = now
+                val parent = currentNode.parent
+                if (currentNode !== node) {
+                    currentNode.safeRecycle()
                 }
-                return clicked
+                currentNode = parent
+                depth++
             }
-
-            val parent = currentNode.parent
-            if (currentNode !== node) {
+            return false
+        } finally {
+            if (currentNode != null && currentNode !== node) {
                 currentNode.safeRecycle()
             }
-            currentNode = parent
-            depth++
         }
-
-        if (currentNode != null && currentNode !== node) {
-            currentNode.safeRecycle()
-        }
-
-        return false
     }
 
     private fun buildNodeKey(node: AccessibilityNodeInfo): String {
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
-        return "${node.viewIdResourceName}|${node.text}|${node.contentDescription}|${bounds.flattenToString()}"
+        node.getBoundsInScreen(reusableBounds)
+        return "${node.viewIdResourceName}|${node.text}|${node.contentDescription}|${reusableBounds.flattenToString()}"
     }
 
     @Suppress("DEPRECATION")
     private fun AccessibilityNodeInfo.safeRecycle() {
-        recycle()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { recycle() }
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

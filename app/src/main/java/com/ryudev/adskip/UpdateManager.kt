@@ -7,17 +7,20 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import android.util.Log
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class UpdateManager(private val context: Context) {
 
-    private val client = OkHttpClient()
-    private val githubApiUrl = "https://api.github.com/repos/romiyusnandar/AdSkip/releases/latest"
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     data class UpdateInfo(
@@ -37,18 +40,25 @@ class UpdateManager(private val context: Context) {
         onUpToDate: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        if (!isCheckingUpdates.compareAndSet(false, true)) return
+
         setUpdateStatus(context, STATUS_CHECKING)
-        thread {
+        thread(name = "AdSkip-UpdateCheck") {
             try {
-                val request = Request.Builder().url(githubApiUrl).build()
-                client.newCall(request).execute().use { response ->
+                val request = Request.Builder()
+                    .url(GITHUB_API_URL)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "AdSkip-Android")
+                    .build()
+
+                httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         setUpdateStatus(context, STATUS_ERROR)
-                        onError("Failed to fetch update information")
+                        onError("Failed to fetch update information (HTTP ${response.code})")
                         return@thread
                     }
 
-                    val body = response.body?.string().orEmpty()
+                    val body = response.body.string()
                     if (body.isBlank()) {
                         setUpdateStatus(context, STATUS_ERROR)
                         onError("Failed to read update information")
@@ -56,9 +66,14 @@ class UpdateManager(private val context: Context) {
                     }
 
                     val json = JSONObject(body)
-                    val latestVersion = json.getString("tag_name").removePrefix("v")
-                    val apkAsset = findApkAsset(json)
+                    val latestVersion = json.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
+                    if (latestVersion.isEmpty()) {
+                        setUpdateStatus(context, STATUS_ERROR)
+                        onError("Invalid release version tag")
+                        return@thread
+                    }
 
+                    val apkAsset = findApkAsset(json)
                     if (apkAsset == null) {
                         setUpdateStatus(context, STATUS_ERROR)
                         onError("No APK file found in latest release")
@@ -66,6 +81,7 @@ class UpdateManager(private val context: Context) {
                     }
 
                     if (isNewerVersion(currentVersion, latestVersion)) {
+                        setUpdateStatus(context, STATUS_IDLE)
                         onUpdateAvailable(
                             UpdateInfo(
                                 newVersion = latestVersion,
@@ -81,6 +97,8 @@ class UpdateManager(private val context: Context) {
             } catch (e: Exception) {
                 setUpdateStatus(context, STATUS_ERROR)
                 onError(e.message ?: "Failed to fetch update information")
+            } finally {
+                isCheckingUpdates.set(false)
             }
         }
     }
@@ -102,11 +120,11 @@ class UpdateManager(private val context: Context) {
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val downloadId = downloadManager.enqueue(request)
         setUpdateStatus(context, STATUS_DOWNLOADING)
-        prefs.edit()
-            .putLong(KEY_PENDING_DOWNLOAD_ID, downloadId)
-            .putString(KEY_PENDING_VERSION_NAME, updateInfo.newVersion)
-            .remove(KEY_PENDING_APK_URI)
-            .apply()
+        prefs.edit {
+            putLong(KEY_PENDING_DOWNLOAD_ID, downloadId)
+            putString(KEY_PENDING_VERSION_NAME, updateInfo.newVersion)
+            remove(KEY_PENDING_APK_URI)
+        }
         return downloadId
     }
 
@@ -116,7 +134,7 @@ class UpdateManager(private val context: Context) {
 
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val query = DownloadManager.Query().setFilterById(downloadId)
-        downloadManager.query(query).use { cursor ->
+        downloadManager.query(query)?.use { cursor ->
             if (!cursor.moveToFirst()) return null
 
             val statusColumn = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
@@ -124,6 +142,7 @@ class UpdateManager(private val context: Context) {
             val status = cursor.getInt(statusColumn)
             if (status != DownloadManager.STATUS_SUCCESSFUL) {
                 clearPendingDownload()
+                setUpdateStatus(context, STATUS_ERROR)
                 return null
             }
 
@@ -138,6 +157,7 @@ class UpdateManager(private val context: Context) {
             clearPendingDownload()
             return CompletedDownload(apkUri = uri, versionName = versionName)
         }
+        return null
     }
 
     fun canInstallPackages(): Boolean {
@@ -150,7 +170,12 @@ class UpdateManager(private val context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(installIntent)
+        runCatching {
+            context.startActivity(installIntent)
+        }.onFailure { e ->
+            Log.e(TAG, "Failed to launch APK installer: ${e.message}", e)
+            setUpdateStatus(context, STATUS_ERROR)
+        }
     }
 
     fun openUnknownSourcesSettings() {
@@ -161,55 +186,46 @@ class UpdateManager(private val context: Context) {
         ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure { e ->
+            Log.e(TAG, "Failed to open unknown sources settings: ${e.message}", e)
+        }
     }
 
     fun savePendingInstallUri(apkUri: Uri) {
-        prefs.edit().putString(KEY_PENDING_APK_URI, apkUri.toString()).apply()
+        prefs.edit { putString(KEY_PENDING_APK_URI, apkUri.toString()) }
     }
 
     fun consumePendingInstallUri(): Uri? {
         val pending = prefs.getString(KEY_PENDING_APK_URI, null) ?: return null
-        prefs.edit().remove(KEY_PENDING_APK_URI).apply()
+        prefs.edit { remove(KEY_PENDING_APK_URI) }
         return pending.toUri()
     }
 
     private fun clearPendingDownload() {
-        prefs.edit()
-            .remove(KEY_PENDING_DOWNLOAD_ID)
-            .remove(KEY_PENDING_VERSION_NAME)
-            .apply()
+        prefs.edit {
+            remove(KEY_PENDING_DOWNLOAD_ID)
+            remove(KEY_PENDING_VERSION_NAME)
+        }
     }
 
     private fun findApkAsset(json: JSONObject): Pair<String, String>? {
         val assets = json.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
-            val name = asset.optString("name").orEmpty()
+            val name = asset.optString("name", "")
             if (!name.lowercase(Locale.US).endsWith(".apk")) continue
-            val url = asset.optString("browser_download_url").orEmpty()
+            val url = asset.optString("browser_download_url", "")
             if (url.isBlank()) continue
             return url to name
         }
         return null
     }
 
-    private fun isNewerVersion(current: String, latest: String): Boolean {
-        val currentParts = current.split('.').mapNotNull { it.toIntOrNull() }
-        val latestParts = latest.split('.').mapNotNull { it.toIntOrNull() }
-        val size = maxOf(currentParts.size, latestParts.size)
-
-        for (i in 0 until size) {
-            val currentPart = currentParts.getOrElse(i) { 0 }
-            val latestPart = latestParts.getOrElse(i) { 0 }
-            if (latestPart > currentPart) return true
-            if (latestPart < currentPart) return false
-        }
-
-        return latest != current
-    }
-
     companion object {
+        private const val TAG = "UpdateManager"
+        private const val GITHUB_API_URL = "https://api.github.com/repos/romiyusnandar/AdSkip/releases/latest"
         private const val PREFS_NAME = "update_prefs"
         private const val KEY_PENDING_DOWNLOAD_ID = "pending_download_id"
         private const val KEY_PENDING_VERSION_NAME = "pending_version_name"
@@ -225,16 +241,57 @@ class UpdateManager(private val context: Context) {
         const val STATUS_WAITING_PERMISSION = "waiting_permission"
         const val STATUS_ERROR = "error"
 
+        private val isCheckingUpdates = AtomicBoolean(false)
+
+        private val httpClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build()
+        }
+
+        val updateStatusState = mutableStateOf(STATUS_IDLE)
+
+        internal fun isNewerVersion(current: String, latest: String): Boolean {
+            val currentParts = parseVersionParts(current)
+            val latestParts = parseVersionParts(latest)
+            if (currentParts.isEmpty() || latestParts.isEmpty()) {
+                return false
+            }
+
+            val size = maxOf(currentParts.size, latestParts.size)
+            for (i in 0 until size) {
+                val currentPart = currentParts.getOrElse(i) { 0 }
+                val latestPart = latestParts.getOrElse(i) { 0 }
+                if (latestPart > currentPart) return true
+                if (latestPart < currentPart) return false
+            }
+            return false
+        }
+
+        private fun parseVersionParts(version: String): List<Int> {
+            val clean = version.trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .substringBefore('-')
+                .substringBefore('+')
+            if (clean.isEmpty()) return emptyList()
+            return clean.split('.').mapNotNull { it.toIntOrNull() }
+        }
+
+        fun syncState(context: Context) {
+            updateStatusState.value = getUpdateStatus(context)
+        }
+
         fun isAutoUpdateEnabled(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_AUTO_UPDATE_ENABLED, false)
         }
 
         fun setAutoUpdateEnabled(context: Context, enabled: Boolean) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_AUTO_UPDATE_ENABLED, enabled)
-                .apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putBoolean(KEY_AUTO_UPDATE_ENABLED, enabled)
+            }
 
             setUpdateStatus(
                 context,
@@ -249,10 +306,10 @@ class UpdateManager(private val context: Context) {
         }
 
         fun setUpdateStatus(context: Context, status: String) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_UPDATE_STATUS, status)
-                .apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putString(KEY_UPDATE_STATUS, status)
+            }
+            updateStatusState.value = status
         }
     }
 }

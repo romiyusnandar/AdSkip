@@ -47,8 +47,14 @@
     <string name="skip_stats_weekly_history">Weekly History</string>
     <string name="skip_stats_week_total">Total: %1$d</string>
     <string name="skip_stats_empty">No skip history yet</string>
+    <string name="controls_section">CONTROLS</string>
+    <string name="quick_actions_section">QUICK ACTIONS</string>
+    <string name="skip_stats_recent_activity">Recent Activity</string>
+    <string name="status_active_badge">Active</string>
+    <string name="status_off_badge">Off</string>
 
     <string-array name="skip_keywords">
+        <item>Skip</item>
         <item>Skip Ad</item>
         <item>Skip Ads</item>
     </string-array>

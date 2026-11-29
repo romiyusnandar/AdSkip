@@ -1,0 +1,65 @@
+package com.ryudev.adskip
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdSkipCoreUnitTest {
+
+    @Test
+    fun isNewerVersion_handlesSemanticAndEqualVersionsCorrectly() {
+        assertTrue(UpdateManager.isNewerVersion("2.6", "2.7"))
+        assertTrue(UpdateManager.isNewerVersion("2.6", "2.6.1"))
+        assertTrue(UpdateManager.isNewerVersion("2.6", "v3.0.0"))
+        assertFalse(UpdateManager.isNewerVersion("2.6", "2.6"))
+        assertFalse(UpdateManager.isNewerVersion("2.6", "2.6.0"))
+        assertFalse(UpdateManager.isNewerVersion("2.6.0", "2.6"))
+        assertFalse(UpdateManager.isNewerVersion("2.7", "2.6.9"))
+        assertFalse(UpdateManager.isNewerVersion("2.6", "2.6-beta"))
+    }
+
+    @Test
+    fun buildSnapshot_countsTodayAndWeeklyEventsAccurately() {
+        val now = System.currentTimeMillis()
+        val todayStart = SkipStatsStore.startOfDayMillis(now)
+        val yesterdayMidday = SkipStatsStore.addDays(todayStart, -1) + 12L * 60 * 60 * 1000
+
+        val events = listOf(
+            SkipEventRecord(timestampMillis = todayStart + 60_000L, matchedText = "Skip", note = "Skipped 1"),
+            SkipEventRecord(timestampMillis = todayStart + 120_000L, matchedText = "Skip Ad", note = "Skipped 2"),
+            SkipEventRecord(timestampMillis = yesterdayMidday, matchedText = "Lewati", note = null)
+        )
+
+        val snapshot = SkipStatsStore.buildSnapshot(
+            events = events,
+            now = now,
+            weeksToShow = 4,
+            thisWeekLabel = "This Week"
+        )
+
+        assertEquals(2, snapshot.todaySummary.skipCount)
+        assertEquals(listOf("Skipped 2", "Skipped 1"), snapshot.todaySummary.notes)
+        assertEquals(3, snapshot.totalAllTimeInRetention)
+        assertEquals(4, snapshot.weeklySummaries.size)
+        assertEquals("This Week", snapshot.weeklySummaries.first().weekLabel)
+        assertEquals(3, snapshot.weeklySummaries.sumOf { it.totalSkips })
+    }
+
+    @Test
+    fun parseEventsJson_handlesNullNoteWithoutReturningLiteralNullString() {
+        val now = System.currentTimeMillis()
+        val rawJson = """
+            [
+                {"timestampMillis": $now, "matchedText": "Skip", "note": null},
+                {"timestampMillis": $now, "matchedText": "Lewati", "note": "Valid note"}
+            ]
+        """.trimIndent()
+
+        val parsed = SkipStatsStore.parseEventsJson(rawJson, now)
+        assertEquals(2, parsed.size)
+        assertNull(parsed[0].note)
+        assertEquals("Valid note", parsed[1].note)
+    }
+}

@@ -47,10 +47,18 @@
     <string name="skip_stats_weekly_history">Riwayat Mingguan</string>
     <string name="skip_stats_week_total">Total: %1$d</string>
     <string name="skip_stats_empty">Belum ada riwayat skip</string>
+    <string name="controls_section">KONTROL</string>
+    <string name="quick_actions_section">AKSI CEPAT</string>
+    <string name="skip_stats_recent_activity">Aktivitas Terbaru</string>
+    <string name="status_active_badge">Aktif</string>
+    <string name="status_off_badge">Mati</string>
 
     <string-array name="skip_keywords">
         <item>Lewati</item>
+        <item>Lewati iklan</item>
         <item>Skip</item>
+        <item>Skip Ad</item>
+        <item>Skip Ads</item>
     </string-array>
 
     <string-array name="auto_confirm_prompt_keywords">
