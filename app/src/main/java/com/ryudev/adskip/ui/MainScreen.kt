@@ -109,6 +109,7 @@ fun MainScreen(
     val appVersion = remember(context) { getAppVersion(context) }
     val isFeatureActive by AutoSkipService.isFeatureEnabled
     val isYouTubeMusicEnabled by AutoSkipService.isYouTubeMusicEnabled
+    val isShortsAutoScrollEnabled by AutoSkipService.isShortsAutoScrollEnabled
     val updateStatus by UpdateManager.updateStatusState
     val statsVersion by SkipStatsStore.statsVersion
 
@@ -182,6 +183,7 @@ fun MainScreen(
                     isAccessibilityEnabled = isAccessibilityEnabled,
                     isFeatureActive = isFeatureActive,
                     isYouTubeMusicEnabled = isYouTubeMusicEnabled,
+                    isShortsAutoScrollEnabled = isShortsAutoScrollEnabled,
                     isAutoUpdateEnabled = isAutoUpdateEnabled,
                     updateStatus = updateStatus,
                     availableUpdate = availableUpdate,
@@ -189,6 +191,7 @@ fun MainScreen(
                     onOpenAccessibility = { openAccessibilitySettings(context) },
                     onServiceToggled = { AutoSkipService.setFeatureEnabled(context, it) },
                     onYouTubeMusicToggled = { AutoSkipService.setYouTubeMusicEnabled(context, it) },
+                    onShortsAutoScrollToggled = { AutoSkipService.setShortsAutoScrollEnabled(context, it) },
                     onAutoUpdateToggled = { enabled ->
                         isAutoUpdateEnabled = enabled
                         onAutoUpdateToggled(enabled)
@@ -266,6 +269,7 @@ private fun DashboardTabContent(
     isAccessibilityEnabled: Boolean,
     isFeatureActive: Boolean,
     isYouTubeMusicEnabled: Boolean,
+    isShortsAutoScrollEnabled: Boolean,
     isAutoUpdateEnabled: Boolean,
     updateStatus: String,
     availableUpdate: UpdateManager.UpdateInfo?,
@@ -273,6 +277,7 @@ private fun DashboardTabContent(
     onOpenAccessibility: () -> Unit,
     onServiceToggled: (Boolean) -> Unit,
     onYouTubeMusicToggled: (Boolean) -> Unit,
+    onShortsAutoScrollToggled: (Boolean) -> Unit,
     onAutoUpdateToggled: (Boolean) -> Unit,
     onCheckUpdateManual: () -> Unit,
     onShowUpdateDialog: () -> Unit,
@@ -417,6 +422,22 @@ private fun DashboardTabContent(
                 icon = Icons.Default.PlayArrow,
                 badgeColor = iosColors.orange,
                 onCheckedChange = onYouTubeMusicToggled
+            )
+
+            IosInsetDivider()
+
+            IosSettingSwitchRow(
+                title = stringResource(R.string.shorts_auto_scroll_title),
+                subtitle = if (isShortsAutoScrollEnabled) {
+                    stringResource(R.string.shorts_auto_scroll_subtitle_on)
+                } else {
+                    stringResource(R.string.shorts_auto_scroll_subtitle_off)
+                },
+                checked = isShortsAutoScrollEnabled,
+                enabled = isAccessibilityEnabled,
+                icon = Icons.Default.PlayArrow,
+                badgeColor = iosColors.red,
+                onCheckedChange = onShortsAutoScrollToggled
             )
 
             IosInsetDivider()

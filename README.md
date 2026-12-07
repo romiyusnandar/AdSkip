@@ -31,6 +31,7 @@
 ## ✨ Fitur Utama
 
 - **Auto-Skip YouTube & YouTube Music:** Otomatis mendeteksi dan menekan tombol *"Skip"* / *"Lewati Iklan"* di YouTube maupun YouTube Music (dilengkapi toggle terpisah dan tombol aksi cepat).
+- **Auto-Scroll YouTube Shorts & Skip Iklan Shorts:** Otomatis swipe ke atas saat iklan Shorts (*Sponsored* / *Bersponsor*) muncul dan saat video Shorts selesai diputar (otomatis jeda saat membuka komentar/menu atau saat video di-pause).
 - **Auto-Confirm "Masih Menonton?":** Secara otomatis mengonfirmasi dialog jeda *"Lanjutkan menonton?"* agar pemutaran tidak berhenti di tengah jalan.
 - **Tampilan Bergaya iOS (Light & Dark Mode):** Desain bersih dengan *iOS Grouped Sections*, *Cupertino Switch*, *Segmented Control*, serta **iOS Glass Tab Bar** dengan animasi perpindahan halus.
 - **Statistik Lengkap & Estimasi Waktu Dihemat:**

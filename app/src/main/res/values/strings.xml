@@ -75,6 +75,10 @@
     <string name="reset_stats_confirm">Reset</string>
     <string name="cancel_action">Cancel</string>
     <string name="reset_stats_done">Skip history has been cleared</string>
+    <string name="shorts_auto_scroll_title">Shorts Auto-Scroll</string>
+    <string name="shorts_auto_scroll_subtitle_on">Auto-scroll finished Shorts &amp; skip Shorts ads</string>
+    <string name="shorts_auto_scroll_subtitle_off">YouTube Shorts auto-scroll paused</string>
+    <string name="shorts_ad_skipped">Skipped YouTube Shorts ad</string>
 
     <string-array name="skip_keywords">
         <item>Skip</item>
@@ -92,5 +96,10 @@
     <string-array name="auto_confirm_action_keywords">
         <item>Yes</item>
         <item>YES</item>
+    </string-array>
+
+    <string-array name="shorts_ad_keywords">
+        <item>Sponsored</item>
+        <item>Ad</item>
     </string-array>
 </resources>

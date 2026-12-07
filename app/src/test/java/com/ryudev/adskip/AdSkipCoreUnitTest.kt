@@ -89,4 +89,23 @@ class AdSkipCoreUnitTest {
         assertEquals(0, SkipStatsStore.estimateSavedSeconds(-3))
         assertEquals(50, SkipStatsStore.estimateSavedSeconds(5))
     }
+
+    @Test
+    fun shortsHelpers_detectAdsAndVideoEndAccurately() {
+        val keywords = listOf("Sponsored", "Bersponsor", "Ad", "Iklan")
+
+        assertTrue(AutoSkipService.isShortsAdBadgeText("Sponsored", keywords))
+        assertTrue(AutoSkipService.isShortsAdBadgeText("Bersponsor · Brand", keywords))
+        assertTrue(AutoSkipService.isShortsAdBadgeText("Iklan", keywords))
+        assertFalse(AutoSkipService.isShortsAdBadgeText("This is a normal video about Sponsored trips", keywords))
+        assertFalse(AutoSkipService.isShortsAdBadgeText("Adventure vlog", keywords))
+
+        assertEquals(0.5f, AutoSkipService.computeProgressRatio(50f, 0f, 100f)!!, 0.001f)
+        assertNull(AutoSkipService.computeProgressRatio(0f, 0f, 0f))
+
+        assertTrue(AutoSkipService.shouldScrollShortsOnProgress(0.92f, 0.97f, true))
+        assertTrue(AutoSkipService.shouldScrollShortsOnProgress(0.85f, 0.05f, true))
+        assertFalse(AutoSkipService.shouldScrollShortsOnProgress(0.40f, 0.45f, false))
+        assertFalse(AutoSkipService.shouldScrollShortsOnProgress(0.80f, 0.10f, false))
+    }
 }
